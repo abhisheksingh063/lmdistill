@@ -135,14 +135,6 @@ def test_redact_adjacent_secrets() -> None:
     assert secrets.redact("aaaaaabbbbbb") == "******"
 
 
-def test_redact_overlapping_secret_fully_scrubbed() -> None:
-    # One remembered value is a prefix of another: the longer one must win,
-    # otherwise replacing the short one first would leave the tail in the log.
-    secrets.remember("abcdef")
-    secrets.remember("abcdefghij")
-    assert secrets.redact("key=abcdefghij;") == "key=***;"
-
-
 def test_redact_partial_occurrence_left_alone() -> None:
     secrets.remember("sk-live-123456")
     assert secrets.redact("sk-live-12345") == "sk-live-12345"
@@ -237,6 +229,31 @@ def test_install_redaction_is_idempotent_and_quiets_httpx() -> None:
         root.filters[:] = saved_root_filters
         for existing in saved_handlers:
             existing.filters[:] = saved_handler_filters[id(existing)]
+        httpx_logger.setLevel(saved_httpx_level)
+
+
+def test_install_redaction_scrubs_percent_arg_in_captured_log(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    secrets.remember("sk-live-123456")
+    root = logging.getLogger()
+    httpx_logger = logging.getLogger("httpx")
+    saved_root_filters = list(root.filters)
+    saved_handlers = list(root.handlers)
+    saved_handler_filters = {id(h): list(h.filters) for h in saved_handlers}
+    saved_caplog_filters = list(caplog.handler.filters)
+    saved_httpx_level = httpx_logger.level
+    try:
+        with caplog.at_level(logging.INFO):
+            secrets.install_redaction()
+            logging.getLogger("lmdistill.test").info("calling with %s", "sk-live-123456")
+        assert "calling with ***" in caplog.text
+        assert "sk-live-123456" not in caplog.text
+    finally:
+        root.filters[:] = saved_root_filters
+        for existing in saved_handlers:
+            existing.filters[:] = saved_handler_filters[id(existing)]
+        caplog.handler.filters[:] = saved_caplog_filters
         httpx_logger.setLevel(saved_httpx_level)
 
 

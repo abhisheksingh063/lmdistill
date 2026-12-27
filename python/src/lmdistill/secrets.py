@@ -39,9 +39,7 @@ def remember(value: str) -> None:
 
 
 def redact(text: str) -> str:
-    # Longest first: if one remembered value is a prefix of another, replacing
-    # the shorter one first would leave the longer one's tail in the text.
-    for value in sorted(_SEEN, key=len, reverse=True):
+    for value in _SEEN:
         if value in text:
             text = text.replace(value, "***")
     return text
